@@ -1,81 +1,78 @@
 from aiosqlite import Row
-from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import User
-from aiogram import Bot
+from typing import Any
 
 import time
+import logging
+
+logger = logging.getLogger(__name__)
 
 class Autoanswer:
     def __init__(self) -> None:
-
-        self.last_autoanswer: dict[int, dict[int, list]] = {}
-        self.cooldown: int = 60 * 60
+        self.data: dict[int, dict[str, Any]] = {}
 
 
-
-    async def send_autoanswer(self, owner: Row, other_user: User, bot: Bot) -> None:
-        other_user_id = other_user.id
-
-        
-        
-        owner_id = owner["user_id"]
-
-        if other_user_id == owner_id or other_user.is_bot:
-            return
+    def can_send_answer(self, owner: Row, sender_id: int) -> bool:
 
         owner_id = owner["user_id"]
-        answer = owner["answer"]
+        if owner_id not in self.data:
+            self.data[owner_id] = {
+                "cooldown_answer": owner["cooldown_answer"],
+                "cooldown_owner_update": owner["cooldown_owner_update"],
+                "last_update": 0.0,
+                "sendwers": {}
+            }
 
-        if other_user_id not in self.last_autoanswer[owner_id]:
-            self.last_autoanswer[owner_id][other_user_id][0] = 0
-        
-        is_owner_active = True
-        if is_owner_active:
-            return 
+        if sender_id == owner_id:
+            self.data[owner_id]["owner_last_update"] = time.time()
+            logger.warning("Owner_id == sender_id in answer, return False")
+            return False
 
-        if time.monotonic() - self.last_autoanswer[owner_id][other_user_id][0] < self.cooldown:
-            return 
-        
-        self.last_autoanswer[owner_id][other_user_id][0] = time.monotonic()
+        if sender_id not in self.data[owner_id]["senders"]:
+            self.data[owner_id]["senders"][sender_id] = {
+                "last_answer": 0.0,
+                "messages": []
+            }
 
-        for i in range(0, len(self.last_autoanswer[owner_id][other_user_id])):
-            answer_id = self.last_autoanswer[owner_id][other_user_id][i]
-            await bot.delete_message(other_user_id, answer_id)
-        
+        if time.time() - self.data[owner_id]["owner_last_update"] < self.data[owner_id]["cooldown_owner_update"]:
+            return False
 
-        await bot.send_message(other_user_id, answer)
-            
-    
-    
-    
-    
+        return time.time() - self.data[owner_id]["senders"][sender_id]["last_answer"] < self.data[owner_id]["cooldown_answer"]
 
 
 
+    def get_messages(self, owner: Row, sender_id: int) -> list[int]:
+
+        owner_id = owner["user_id"]
+        if owner_id not in self.data:
+            self.data[owner_id] = {
+                "cooldown_answer": owner["cooldown_answer"],
+                "cooldown_owner_update": owner["cooldown_owner_update"],
+                "last_update": 0.0,
+                "sendwers": {}
+            }
+
+        if sender_id not in self.data[owner_id]["senders"]:
+            self.data[owner_id]["senders"][sender_id] = {
+                "last_answer": 0.0,
+                "messages": []
+            }
+
+        return self.data[owner_id]["senders"][sender_id]["messages"]
 
 
 
+    def register_autonswer(self, owner: Row, sender_id: int, messages: list[int]) -> None:
 
+        owner_id = owner["uer_id"]
+        if owner_id not in self.data:
+            self.data[owner_id] = {
+                "cooldown_answer": owner["cooldown_answer"],
+                "cooldown_owner_update": owner["cooldown_owner_update"],
+                "last_update": 0.0,
+                "sendwers": {}
+            }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-        
-    
+        self.data[owner_id]["senders"][sender_id] = {
+            "last_answer": 0.0,
+            "messages": []
+        }
