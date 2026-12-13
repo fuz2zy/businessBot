@@ -103,7 +103,7 @@ class Database:
             raise RuntimeError("Connection closed, cant get connection")
         await self.conn.execute(
             """
-            INSER INTO users (user_id, connection_id)
+            INSERT INTO users (user_id, connection_id)
             VALUES (?, ?)
             ON CONFLICT DO UPDATE SET connection_id = excluded.connection_id
             """, (user_id, connection_id))

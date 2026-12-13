@@ -1,14 +1,16 @@
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.filters import Command, StateFilter
+from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import Message, CallbackQuery, InputRichMessage
 from aiogram import Router, F, Bot
 
+from typing import Any
+
 from utils.database import Database
 from utils.autoanswer import Autoanswer
-from utils.markup_builder import MarkupBuilder
-from utils.text_builder import TextBuilder
+from utils.generator import text_autoanswer_setting, markup_autoanswer_setting
 from utils.callback_data import ChangeAutoanswerContentData, SetAutoanswerContentData
 
 import logging
@@ -22,10 +24,15 @@ class AutoanswerState(StatesGroup):
     waiting_audio = State()
     waiting_sticker = State()
 
-
+content_to_state: dict[str, State] = {
+    "text": AutoanswerState.waiting_text,
+    "image": AutoanswerState.waiting_text,
+    "audio": AutoanswerState.waiting_text,
+    "sticker": AutoanswerState.waiting_text,
+}
 
 @answer_setting_router.message(Command("start"))
-async def on_start(message: Message, database: Database, markup_builder: MarkupBuilder, text_builder: TextBuilder):
+async def on_start(message: Message, database: Database):
 
     if message.from_user is None:
         logger.warning(f"User from message in start handler is NONE, chat_id = {message.chat.id}")
@@ -38,10 +45,15 @@ async def on_start(message: Message, database: Database, markup_builder: MarkupB
         return
 
     allowed_answer_content: str = user["allowed_answer_content"]
-    markup = markup_builder.autoanswer_setting(allowed_answer_content)
-    table = text_builder.autoanswer_setting(user, allowed_answer_content)
+    markup = markup_autoanswer_setting(allowed_answer_content)
+    table = text_autoanswer_setting(user, allowed_answer_content)
 
     await message.answer_rich(table, reply_markup=markup)
+
+
+
+
+
 
 @answer_setting_router.message(Command("cancel"))
 async def on_comman_cancel(message: Message, state: FSMContext):
@@ -50,6 +62,11 @@ async def on_comman_cancel(message: Message, state: FSMContext):
         return
     await state.clear()
     await message.answer("canceled")
+
+
+
+
+
 
 @answer_setting_router.callback_query(F.data == "show_autoanswer")
 async def on_show_autoanswer(callback: CallbackQuery, database: Database, autoanswer: Autoanswer, bot: Bot):
@@ -99,45 +116,29 @@ async def on_show_autoanswer(callback: CallbackQuery, database: Database, autoan
     await bot.send_message(user_id, "You have no answer or it has blocked")
 
 
-@answer_setting_router.callback_query(SetAutoanswerContentData.filter(F.content == "text"))
-async def on_set_autoanswer_text(callback: CallbackQuery, state: FSMContext):
-    await callback.answer()
-    if callback.message is None:
-        logger.warning(f"Callback without message user_id = {callback.from_user.id}")
-        return
-    await state.set_state(AutoanswerState.waiting_text)
-    await callback.message.answer("Send the text for autoanswer")
 
-@answer_setting_router.callback_query(SetAutoanswerContentData.filter(F.content == "image"))
-async def on_set_autoanswer_image(callback: CallbackQuery, state: FSMContext):
-    await callback.answer()
-    if callback.message is None:
-        logger.warning(f"Callback without message user_id = {callback.from_user.id}")
-        return
-    await state.set_state(AutoanswerState.waiting_image)
-    await callback.message.answer("Send the image for autoanswer")
 
-@answer_setting_router.callback_query(SetAutoanswerContentData.filter(F.content == "audio"))
-async def on_set_autoanswer_audio(callback: CallbackQuery, state: FSMContext):
-    await callback.answer()
-    if callback.message is None:
-        logger.warning(f"Callback without message user_id = {callback.from_user.id}")
-        return
-    await state.set_state(AutoanswerState.waiting_audio)
-    await callback.message.answer("Send the audio for autoanswer")
 
-@answer_setting_router.callback_query(SetAutoanswerContentData.filter(F.content == "sticker"))
-async def on_set_autoanswer_sticker(callback: CallbackQuery, state: FSMContext):
+
+
+@answer_setting_router.callback_query(SetAutoanswerContentData.filter())
+async def on_set_autoanswer_content(callback: CallbackQuery, callback_data: SetAutoanswerContentData, state: FSMContext, ):
     await callback.answer()
     if callback.message is None:
         logger.warning(f"Callback without message user_id = {callback.from_user.id}")
         return
-    await state.set_state(AutoanswerState.waiting_sticker)
-    await callback.message.answer("Send the sticker for autoanswer")
+    content_type = callback_data.content
+    await state.set_state(content_to_state[content_type])
+    await callback.message.answer(f"Send the {content_type} for autoanswer")
+
+
+
+
+
 
 
 @answer_setting_router.callback_query(ChangeAutoanswerContentData.filter())
-async def on_change_autoanswer_content_state(callback: CallbackQuery, callback_data: ChangeAutoanswerContentData, bot: Bot, database: Database, markup_builder: MarkupBuilder, text_builder: TextBuilder):
+async def on_change_autoanswer_content_state(callback: CallbackQuery, callback_data: ChangeAutoanswerContentData, bot: Bot, database: Database):
     await callback.answer()
     if callback.message is None:
         logger.warning(f"Callback without message user_id = {callback.from_user.id}")
@@ -159,89 +160,54 @@ async def on_change_autoanswer_content_state(callback: CallbackQuery, callback_d
     allowed_answer_content = "".join(allowed_answer_content)
     await database.set_allowed_content(callback.from_user.id, allowed_answer_content)
 
-    markup = markup_builder.autoanswer_setting(allowed_answer_content)
-    table = text_builder.autoanswer_setting(user, allowed_answer_content)
+    markup = markup_autoanswer_setting(allowed_answer_content)
+    table = text_autoanswer_setting(user, allowed_answer_content)
 
     await bot.send_rich_message(callback.message.chat.id, table, reply_markup=markup)
 
 
 
 
-@answer_setting_router.message(AutoanswerState.waiting_text, F.text, ~F.text.startswith("/"))
-async def on_got_text_for_autoanswer(message: Message, state: FSMContext, database: Database):
-    if message.text is None:
-        return
-    if not len(message.text) < 500:
-        await message.answer("Text is too long")
-        return
+
+
+@answer_setting_router.message(StateFilter(AutoanswerState))
+async def on_got_content_for_autoanswer(message: Message, state: FSMContext, database: Database):
 
     user = message.from_user
     if user is None:
         logger.warning(f"User from message is NONE, chat_id = {message.chat.id}")
         return
+    current_state = await state.get_state()
 
-    await database.set_answer_text(user.id, message.text)
+    if current_state == AutoanswerState.waiting_text:
+        if message.text is None:
+            await message.answer("Wrong input, type text or /cancel")
+            return
+        if len(message.text) > 500:
+            await message.answer("Too long text, type max 500 symbols")
+            return
+        await database.set_answer_text(user.id, message.text)
+
+    elif current_state == AutoanswerState.waiting_image:
+        if message.photo is None:
+            await message.answer("Wrong input, send image or /cancel")
+            return
+        await database.set_answer_image(user.id, message.photo[-1].file_id)
+
+    elif current_state == AutoanswerState.waiting_audio:
+        if message.audio is None:
+            await message.answer("Wrong input, send audio or /cancel")
+            return
+        await database.set_answer_audio(user.id, message.audio.file_id)
+
+    elif current_state == AutoanswerState.waiting_sticker:
+        if message.sticker is None:
+            await message.answer("Wrong input, send sticker or /cancel")
+            return
+        await database.set_answer_sticker(user.id, message.sticker.file_id)
+    else:
+        await message.answer(f"Unknown state {current_state}")
+        logger.warning(f"Unknown state {current_state}, user_id = {user.id}")
+
     await state.clear()
-    await message.answer("New answer text saved")
-
-
-@answer_setting_router.message(AutoanswerState.waiting_image, F.photo)
-async def on_got_image_for_autoanswer(message: Message, state: FSMContext, database: Database):
-    if message.photo is None:
-        return
-
-    user = message.from_user
-    if user is None:
-        logger.warning(f"User from message is NONE, chat_id = {message.chat.id}")
-        return
-
-    await database.set_answer_image(user.id, message.photo[-1].file_id)
-    await state.clear()
-    await message.answer("New answer photo saved")
-
-
-@answer_setting_router.message(AutoanswerState.waiting_audio, F.audio)
-async def on_got_audio_for_autoanswer(message: Message, state: FSMContext, database: Database):
-    if not message.audio:
-        return
-
-    user = message.from_user
-    if user is None:
-        logger.warning(f"User from message is NONE, chat_id = {message.chat.id}")
-        return
-
-    await database.set_answer_audio(user.id, message.audio.file_id)
-    await state.clear()
-    await message.answer("New answer audio saved")
-
-
-@answer_setting_router.message(AutoanswerState.waiting_sticker, F.sticker)
-async def on_got_sticker_for_autoanswer(message: Message, state: FSMContext, database: Database):
-    if not message.sticker:
-        return
-
-    user = message.from_user
-    if user is None:
-        logger.warning(f"User from message is NONE, chat_id = {message.chat.id}")
-        return
-
-    await database.set_answer_sticker(user.id, message.sticker.file_id)
-    await state.clear()
-    await message.answer("New answer sticker saved")
-
-
-@answer_setting_router.message(AutoanswerState.waiting_text)
-async def wrong_input_text(message: Message):
-    await message.answer("Wrong input, type text or /cancel")
-
-@answer_setting_router.message(AutoanswerState.waiting_image)
-async def wrong_input_image(message: Message):
-    await message.answer("Wrong input, send image or /cancel")
-
-@answer_setting_router.message(AutoanswerState.waiting_audio)
-async def wrong_input_audio(message: Message):
-    await message.answer("Wrong input, send audio or /cancel")
-
-@answer_setting_router.message(AutoanswerState.waiting_sticker)
-async def wrong_input_sticker(message: Message):
-    await message.answer("Wrong input, send sticker or /cancel")
+    await message.answer("New answer saved")

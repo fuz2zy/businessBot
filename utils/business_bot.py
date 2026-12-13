@@ -5,8 +5,6 @@ from pathlib import Path
 
 from utils.database import Database
 from utils.autoanswer import Autoanswer
-from utils.markup_builder import MarkupBuilder
-from utils.text_builder import TextBuilder
 
 from handlers.errors_router import errors_router
 from handlers.fsm_answer_setting import answer_setting_router
@@ -31,8 +29,6 @@ class BusinessBot:
         self.dp: Dispatcher | None = None
         self.database: Database | None = None
         self.autoanswer: Autoanswer | None = None
-        self.markup_builder: MarkupBuilder | None = None
-        self.text_builder: TextBuilder | None = None
 
     async def run(self) -> None:
         if self.token is None:
@@ -48,8 +44,6 @@ class BusinessBot:
         await self.database.connect()
 
         self.autoanswer = Autoanswer()
-        self.markup_builder = MarkupBuilder()
-        self.text_builder = TextBuilder()
 
 
         self.dp = Dispatcher(storage=MemoryStorage())
@@ -57,8 +51,6 @@ class BusinessBot:
         self.dp["bot"] = self.bot
         self.dp["database"] = self.database
         self.dp["autoanswer"] = self.autoanswer
-        self.dp["markup_builder"] = self.markup_builder
-        self.dp["text_builder"] = self.text_builder
 
 
         self.dp.include_router(errors_router)
