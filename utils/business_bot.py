@@ -1,19 +1,18 @@
-from aiogram.utils.token import TokenValidationError
-from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram import Bot, Dispatcher
+import logging
+import os
 from pathlib import Path
 
-from utils.database import Database
-from utils.autoanswer import Autoanswer
-
-from handlers.errors_router import errors_router
-from handlers.fsm_answer_setting import answer_setting_router
-from handlers.business import business_router
-
-import os
-import logging
 import dotenv
+from aiogram import Bot, Dispatcher
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.utils.token import TokenValidationError
 
+from handlers.autoanswer import autoanswer_router
+from handlers.errors_router import errors_router
+from handlers.setting_autoanswer import setting_answer_router
+from middlewares.antispam_middleware import AntispamMiddleware
+from utils.autoanswer import Autoanswer
+from utils.database import Database
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +51,14 @@ class BusinessBot:
         self.dp["database"] = self.database
         self.dp["autoanswer"] = self.autoanswer
 
+        self.dp.update.middleware.register(AntispamMiddleware())
+
 
         self.dp.include_router(errors_router)
-        self.dp.include_router(answer_setting_router)
-        self.dp.include_router(business_router)
+        self.dp.include_router(setting_answer_router)
+        self.dp.include_router(autoanswer_router)
+
+        await self.bot.delete_webhook(drop_pending_updates=True)
 
         try:
             await self.dp.start_polling(self.bot)

@@ -1,8 +1,10 @@
-from pathlib import Path
-from aiosqlite import Connection, Row
-import aiosqlite
-
 import logging
+from pathlib import Path
+
+import aiosqlite
+from aiosqlite import Connection, Row
+
+from utils import models
 
 logger = logging.getLogger(__name__)
 
@@ -13,18 +15,18 @@ class Database:
         self.conn: Connection | None = None
 
 
-    async def connect(self):
+    async def connect(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self.conn = await aiosqlite.connect(self.path)
-            self.conn.row_factory = aiosqlite.Row
+            self.conn.row_factory = Row
             await self._create_tables()
 
 
         except (aiosqlite.DatabaseError, OSError) as e:
             raise RuntimeError(f"Connect created with error: {e}") from e
 
-    async def get_user(self, user_id: int) -> Row | None:
+    async def get_user(self, user_id: int) -> models.User:
         if self.conn is None:
             raise RuntimeError("Connection closed, cant get connections")
         async with self.conn.execute(
@@ -33,12 +35,13 @@ class Database:
             VALUES (?)
             ON CONFLICT DO UPDATE SET user_id = excluded.user_id
             RETURNING
-            user_id, connection_id, cooldown_answer, cooldown_owner_status,
-            answer_text, answer_image_id, answer_audio_id, answer_sticker_id, allowed_answer_content
+            user_id, connection_id, answer_text, answer_image_id, answer_audio_id, answer_sticker_id, allowed_answer_content
             """, (user_id,)) as cur:
             row = await cur.fetchone()
+        if row is None:
+            raise RuntimeError("Row from db is None, but method returning already Row, logic error")
         await self.conn.commit()
-        return row
+        return models.User.from_row(row)
 
 
     async def set_allowed_content(self, user_id: int, allowed_answer_content: str) -> None:
@@ -117,7 +120,7 @@ class Database:
             INSERT INTO users (user_id)
             VALUES (?)
             ON CONFLICT DO UPDATE SET connection_id = NULL
-            """, (user_id))
+            """, (user_id,))
         await self.conn.commit()
 
 
@@ -130,8 +133,6 @@ class Database:
             CREATE TABLE IF NOT EXISTS users(
             user_id INTEGER PRIMARY KEY,
             connection_id TEXT DEFAULT NULL,
-            cooldown_answer INTEGER NOT NULL DEFAULT 3600,
-            cooldown_owner_status INTEGER NOT NULL DEFAULT 3600,
             answer_text TEXT DEFAULT NULL,
             answer_image_id TEXT DEFAULT NULL,
             answer_audio_id TEXT DEFAULT NULL,

@@ -1,9 +1,9 @@
-from aiogram.types import ErrorEvent
+import logging
+
+from aiogram import Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import ExceptionTypeFilter
-from aiogram import Router
-
-import logging
+from aiogram.types import ErrorEvent
 
 logger = logging.getLogger(__name__)
 errors_router = Router()

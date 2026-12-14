@@ -1,7 +1,7 @@
-from pathlib import Path
-from logging.handlers import RotatingFileHandler
-
 import logging
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
 
 def configure_logging(log_dir: Path):
     log_dir.mkdir(parents=True, exist_ok=True)

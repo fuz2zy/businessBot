@@ -1,11 +1,9 @@
-from pathlib import Path
-
-from utils.configure_logging import configure_logging
-from utils.business_bot import BusinessBot
-
 import asyncio
 import logging
+from pathlib import Path
 
+from utils.business_bot import BusinessBot
+from utils.configure_logging import configure_logging
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -24,7 +22,7 @@ def main():
         return 0
 
     except RuntimeError as e:
-        logging.exception(e)
+        logger.exception(e)
         return 1
 
 if  __name__ == "__main__":

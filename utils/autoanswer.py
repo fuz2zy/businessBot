@@ -1,30 +1,31 @@
-from aiosqlite import Row
+import logging
+import time
 from typing import Any
 
-import time
-import logging
+from utils import models
 
 logger = logging.getLogger(__name__)
 
 class Autoanswer:
     def __init__(self) -> None:
         self.data: dict[int, dict[str, Any]] = {}
+        self.cooldown_answer = 3600
+        self.cooldown_owner_status = 3600
 
 
-    def can_send_answer(self, owner: Row, sender_id: int) -> bool:
+    def can_send_answer(self, owner: models.User, sender_id: int) -> bool:
 
-        owner_id = owner["user_id"]
+        owner_id = owner.user_id
         if owner_id not in self.data:
             self.data[owner_id] = {
-                "cooldown_answer": owner["cooldown_answer"],
-                "cooldown_owner_update": owner["cooldown_owner_update"],
+                "cooldown_answer": self.cooldown_answer ,
+                "cooldown_owner_update": self.cooldown_owner_status,
                 "last_update": 0.0,
-                "sendwers": {}
+                "senders": {}
             }
 
         if sender_id == owner_id:
-            self.data[owner_id]["owner_last_update"] = time.time()
-            logger.warning("Owner_id == sender_id in answer, return False")
+            self.data[owner_id]["last_update"] = time.time()
             return False
 
         if sender_id not in self.data[owner_id]["senders"]:
@@ -33,22 +34,22 @@ class Autoanswer:
                 "messages": []
             }
 
-        if time.time() - self.data[owner_id]["owner_last_update"] < self.data[owner_id]["cooldown_owner_update"]:
+        if time.time() - self.data[owner_id]["last_update"] < self.data[owner_id]["cooldown_owner_update"]:
             return False
 
-        return time.time() - self.data[owner_id]["senders"][sender_id]["last_answer"] < self.data[owner_id]["cooldown_answer"]
+        return time.time() - self.data[owner_id]["senders"][sender_id]["last_answer"] > self.data[owner_id]["cooldown_answer"]
 
 
 
-    def get_messages(self, owner: Row, sender_id: int) -> list[int]:
+    def get_messages(self, owner: models.User, sender_id: int) -> list[int]:
 
-        owner_id = owner["user_id"]
+        owner_id = owner.user_id
         if owner_id not in self.data:
             self.data[owner_id] = {
-                "cooldown_answer": owner["cooldown_answer"],
-                "cooldown_owner_update": owner["cooldown_owner_update"],
+                "cooldown_answer": self.cooldown_answer,
+                "cooldown_owner_update": self.cooldown_owner_status,
                 "last_update": 0.0,
-                "sendwers": {}
+                "senders": {}
             }
 
         if sender_id not in self.data[owner_id]["senders"]:
@@ -61,18 +62,18 @@ class Autoanswer:
 
 
 
-    def register_autonswer(self, owner: Row, sender_id: int, messages: list[int]) -> None:
+    def register_autonswer(self, owner: models.User, sender_id: int, messages: list[int]) -> None:
 
-        owner_id = owner["uer_id"]
+        owner_id = owner.user_id
         if owner_id not in self.data:
             self.data[owner_id] = {
-                "cooldown_answer": owner["cooldown_answer"],
-                "cooldown_owner_update": owner["cooldown_owner_update"],
+                "cooldown_answer": self.cooldown_answer,
+                "cooldown_owner_update": self.cooldown_owner_status,
                 "last_update": 0.0,
-                "sendwers": {}
+                "senders": {}
             }
 
         self.data[owner_id]["senders"][sender_id] = {
-            "last_answer": 0.0,
-            "messages": []
+            "last_answer": time.time(),
+            "messages": messages
         }
